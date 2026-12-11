@@ -201,8 +201,8 @@ final class ShelfViewModel {
     /// 每次打开都反映当前状态;未授权时由 AppCoordinator 弹独立窗口提示,不占面板布局。
     var accessibilityTrusted = AXIsProcessTrusted()
 
-    @ObservationIgnored var onPaste: ((ClipItem, Bool) -> Void)?
-    @ObservationIgnored var onPasteMultiple: ((String) -> Void)?
+    @ObservationIgnored var onPaste: ((ClipItem, Bool, Bool) -> Void)?
+    @ObservationIgnored var onPasteMultiple: ((String, Bool) -> Void)?
     @ObservationIgnored var onAddToPasteStack: ((ClipItem) -> Void)?
     @ObservationIgnored var onCopyText: ((String) -> Void)?
     /// Places one card's full representations on the clipboard. Returns whether it
@@ -653,9 +653,9 @@ final class ShelfViewModel {
         if pageIndex > maxPage { pageIndex = maxPage }
     }
 
-    func requestPaste(_ item: ClipItem, plain: Bool) {
+    func requestPaste(_ item: ClipItem, plain: Bool, fromReturnKey: Bool = false) {
         Haptics.confirm()
-        onPaste?(item, plain)
+        onPaste?(item, plain, fromReturnKey)
     }
 
     /// Opens the primary selection's link or file in its default app without pasting
@@ -741,10 +741,10 @@ final class ShelfViewModel {
         return true
     }
 
-    func pasteSelection(plain: Bool) {
+    func pasteSelection(plain: Bool, fromReturnKey: Bool = false) {
         let picked = orderedSelectedItems
         if picked.count <= 1 {
-            if let item = picked.first ?? primaryItem { requestPaste(item, plain: plain) }
+            if let item = picked.first ?? primaryItem { requestPaste(item, plain: plain, fromReturnKey: fromReturnKey) }
             return
         }
         let filtered = picked.filter { isEditableKind($0.kind) || $0.kind == .color }
@@ -753,12 +753,12 @@ final class ShelfViewModel {
             return
         }
         if filtered.count == 1 {
-            requestPaste(filtered[0], plain: plain)
+            requestPaste(filtered[0], plain: plain, fromReturnKey: fromReturnKey)
             return
         }
         let joined = filtered.map { $0.plainText ?? "" }.joined(separator: "\n")
         Haptics.confirm()
-        onPasteMultiple?(joined)
+        onPasteMultiple?(joined, fromReturnKey)
     }
 
     func deleteSelection() {

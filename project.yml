@@ -34,6 +34,7 @@ targets:
         CFBundleLocalizations:
           - en
           - zh-Hans
+        NSAppleEventsUsageDescription: 贴贴需要控制 Microsoft Excel，以便在粘贴前取消 Excel 的复制模式。
         CFBundleShortVersionString: "0.0.2"
         CFBundleVersion: "2"
         LSUIElement: true
@@ -62,6 +63,7 @@ targets:
         SWIFT_VERSION: "5.0"
         ENABLE_DEBUG_DYLIB: NO
         ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Tietie/Tietie.entitlements
         # 本地开发用固定的自签名证书，重新构建后 TCC 授权仍然有效。
         # 发布包由 Scripts/package-release.sh 用 ad-hoc 签名。
         CODE_SIGN_STYLE: Manual

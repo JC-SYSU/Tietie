@@ -255,7 +255,7 @@ final class ShelfPanelController: NSObject, NSWindowDelegate {
     private let makeContent: () -> NSView
     private var panel: KeyablePanel?
     private var modalPanel: KeyablePanel?
-    private var previousApp: NSRunningApplication?
+    private(set) var previousApp: NSRunningApplication?
     private var keyMonitor: Any?
     /// Guards the animated close until the panel is actually ordered out.
     private var isHiding = false

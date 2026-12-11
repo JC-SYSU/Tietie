@@ -159,8 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let open = NSMenuItem(title: "Open 贴贴", action: #selector(openShelf), keyEquivalent: "V")
-        open.keyEquivalentModifierMask = [.command, .shift]
+        let openShortcut = KeyboardShortcuts.getShortcut(for: .toggleShelf)?.description
+        let openTitle = openShortcut.map { "Open 贴贴 (\($0))" } ?? "Open 贴贴"
+        let open = NSMenuItem(title: openTitle, action: #selector(openShelf), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         let newItem = NSMenuItem(title: "New Item…", action: #selector(createItem), keyEquivalent: "n")

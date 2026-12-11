@@ -81,6 +81,7 @@
 "Quick Paste Latest:" = "快速粘贴最新：";
 "Paste Latest as Plain Text:" = "以纯文本粘贴最新：";
 "The latest item has no text" = "最新项目没有文本";
+"This item has no text" = "此项目没有文本";
 "Next Pinboard:" = "下一个钉板：";
 "Quick Paste Latest pastes your most recent item into the current app without opening Tietie; Paste Latest as Plain Text does the same without any formatting. While the shelf is open, hold Option and press a number to paste that card." = "快速粘贴最新功能会在不打开贴贴的情况下将最新项目粘贴到当前应用；以纯文本粘贴最新功能同样如此，但不带任何格式。面板打开时，按住 Option 键并按数字可粘贴对应卡片。";
 

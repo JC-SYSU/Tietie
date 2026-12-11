@@ -29,6 +29,8 @@
 	<string>26.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>贴贴需要控制 Microsoft Excel，以便在粘贴前取消 Excel 的复制模式。</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Tarik Caramanico - GPL-3.0; modifications © 2026 Tietie contributors</string>
 	<key>UTExportedTypeDeclarations</key>

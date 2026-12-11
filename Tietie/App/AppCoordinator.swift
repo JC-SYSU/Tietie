@@ -224,7 +224,9 @@ final class AppCoordinator {
                 }
                 return true
             case 36: // return
-                viewModel.pasteSelection(plain: !event.modifierFlags.intersection([.option, .shift]).isEmpty)
+                viewModel.pasteSelection(
+                    plain: !shortcutModifiers.intersection([.option, .shift]).isEmpty,
+                    fromReturnKey: shortcutModifiers.isEmpty || shortcutModifiers == .shift)
                 return true
             // Both guard on an empty search field. The shelf keeps that field focused at
             // all times (see the ⌘-digit note above), so an unguarded ⌘V would take the
@@ -322,10 +324,11 @@ final class AppCoordinator {
                 return false
             }
         }
-        shelfViewModel.onPaste = { [weak self, weak controller] item, plain in
+        shelfViewModel.onPaste = { [weak self, weak controller] item, plain, fromReturnKey in
+            let returnTarget = fromReturnKey ? controller?.previousApp : nil
             let paste: () -> Void = { [weak self] in
                 guard let self else { return }
-                self.pasteFromShelf(item, plainTextOnly: plain)
+                self.pasteFromShelf(item, plainTextOnly: plain, returnTarget: returnTarget)
             }
             if let controller {
                 controller.hide(restoreFocus: true, fast: true, completion: paste)
@@ -383,12 +386,13 @@ final class AppCoordinator {
         shelfViewModel.onOpenSettings = { [weak self] in
             self?.openSettings()
         }
-        shelfViewModel.onPasteMultiple = { [weak self, weak controller] joined in
-            let paste = { [weak self] in
+        shelfViewModel.onPasteMultiple = { [weak self, weak controller] joined, fromReturnKey in
+            let returnTarget = fromReturnKey ? controller?.previousApp : nil
+            let paste: () -> Void = { [weak self] in
                 guard let self else { return }
-                self.pasteService.place(
-                    [CapturedRepresentation(uti: "public.utf8-plain-text", data: Data(joined.utf8))],
-                    plainTextOnly: false)
+                let reps = [CapturedRepresentation(uti: "public.utf8-plain-text", data: Data(joined.utf8))]
+                guard !self.pasteExcelReturnIfNeeded(reps, plainTextOnly: false, target: returnTarget) else { return }
+                self.pasteService.place(reps, plainTextOnly: false)
                 guard AXIsProcessTrusted() else {
                     HUD.show("Press ⌘V to paste")
                     return
@@ -798,6 +802,26 @@ final class AppCoordinator {
     /// 最新一条是图片时粘贴它的图片文件完整路径。只取最新那一条: 没有任何文本可粘 (如
     /// 图片文件丢了) 时提示并停止, 不往回找更早的条目, 免得粘出意料之外的内容。
     func pasteLatestPlainText() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if !self.shelfController.isVisible {
+                // 剪贴板监控每 250ms 轮询一次。刚复制就按 ⇧⌘V 时，先强制捕获一次，
+                // 避免读到上一条；保存是异步派发到 persistQueue 的，等它落库后再查。
+                self.monitor.checkNow()
+                await self.waitForPersistQueue()
+            }
+            self.pasteLatestPlainTextFromHistory()
+        }
+    }
+
+    /// Waits for clipboard captures already dispatched to `persistQueue` to finish.
+    private func waitForPersistQueue() async {
+        await withCheckedContinuation { continuation in
+            persistQueue.async { continuation.resume() }
+        }
+    }
+
+    private func pasteLatestPlainTextFromHistory() {
         // 「从当前收藏夹粘贴」开启时，若当前激活的是某个收藏夹，就在该收藏夹里取最新。
         var item: ClipItem?
         if settings.pasteFromCurrentTab, case .pinboard(let id) = shelfViewModel.tab {
@@ -816,16 +840,8 @@ final class AppCoordinator {
             HUD.show(String(localized: "The latest item has no text"))
             return
         }
-        let paste = { [weak self] in
-            guard let self else { return }
-            self.pasteService.place(reps, plainTextOnly: true)
-            try? self.store.touch(itemID: id)
-            guard AXIsProcessTrusted() else {
-                HUD.show("Press ⌘V to paste")
-                self.promptForAccessibility()
-                return
-            }
-            self.sendPasteAfterModifiersRelease()
+        let paste: () -> Void = { [weak self] in
+            self?.pasteItem(id: id, representations: reps, plainTextOnly: true)
         }
         // 面板开着时先收起并把焦点还给原 app, 否则 ⌘V 会落进面板的搜索框。
         if shelfController.isVisible {
@@ -835,23 +851,27 @@ final class AppCoordinator {
         }
     }
 
-    /// 由全局快捷键触发时, 用户手指通常还按着 ⇧/⌥/⌃。这些实体修饰键会叠加到合成的 ⌘V 上:
-    /// 带着 ⇧ 就变成 ⇧⌘V, 不但不是普通粘贴, 还会再次触发本快捷键。所以先等这三个键松开
-    /// (⌘ 本身无所谓) 再发 ⌘V; 1.5 秒还没松开就放弃, 内容已在剪贴板上, 提示手动粘贴。
     private func sendPasteAfterModifiersRelease() {
-        let blocking: CGEventFlags = [.maskShift, .maskAlternate, .maskControl]
         Task { @MainActor [pasteService] in
-            try? await Task.sleep(for: .milliseconds(150))
-            let deadline = Date().addingTimeInterval(1.5)
-            while !CGEventSource.flagsState(.combinedSessionState).intersection(blocking).isEmpty {
-                guard Date() < deadline else {
-                    HUD.show("Press ⌘V to paste")
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(20))
+            guard await Self.waitForPasteModifiersRelease() else {
+                HUD.show("Press ⌘V to paste")
+                return
             }
             pasteService.sendPasteKeystroke()
         }
+    }
+
+    /// 实体 ⇧/⌥/⌃ 会叠加到合成的 ⌘V 上；⇧⌘V 甚至可能再次触发全局快捷键。
+    /// 先留出切回目标 app 的时间，再等修饰键松开，但不无限等待。
+    private static func waitForPasteModifiersRelease() async -> Bool {
+        let blocking: CGEventFlags = [.maskShift, .maskAlternate, .maskControl]
+        try? await Task.sleep(for: .milliseconds(150))
+        let deadline = Date().addingTimeInterval(1.5)
+        while !CGEventSource.flagsState(.combinedSessionState).intersection(blocking).isEmpty {
+            guard Date() < deadline else { return false }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return true
     }
 
     /// Advances the shelf's active tab to the next pinboard (History → first pinboard
@@ -1049,19 +1069,110 @@ final class AppCoordinator {
         pasteFromShelf(item, plainTextOnly: false)
     }
 
-    func pasteFromShelf(_ item: ClipItem, plainTextOnly: Bool) {
+    func pasteFromShelf(_ item: ClipItem, plainTextOnly: Bool, returnTarget: NSRunningApplication? = nil) {
         guard let id = item.id,
               let reps = try? store.pasteboardRepresentations(forItemID: id),
               !reps.isEmpty else {
             HUD.show("Item unavailable")
             return
         }
-        pasteService.place(reps, plainTextOnly: plainTextOnly)
+        if plainTextOnly, !reps.contains(where: { $0.uti == "public.utf8-plain-text" }) {
+            HUD.show(String(localized: "This item has no text"))
+            return
+        }
+        guard !pasteExcelReturnIfNeeded(reps, plainTextOnly: plainTextOnly, target: returnTarget, itemID: id) else { return }
+        pasteItem(id: id, representations: reps, plainTextOnly: plainTextOnly)
+    }
+
+    private func pasteExcelReturnIfNeeded(_ representations: [CapturedRepresentation], plainTextOnly: Bool,
+                                         target: NSRunningApplication?, itemID: Int64? = nil) -> Bool {
+        guard let target, target.bundleIdentifier == "com.microsoft.Excel", AXIsProcessTrusted() else { return false }
+        Task { @MainActor [weak self] in
+            guard let self, await Self.waitForPasteModifiersRelease(),
+                  target.isActive, !self.shelfController.isVisible else { return }
+
+            // 有虚线时 Excel 优先粘贴内部复制的区域。以前这里 post Esc 来取消复制模式，
+            // 但 Esc 同时会退出 Excel 的全屏视图。改用 AppleScript 把 cut copy mode
+            // 设为 false：同样的效果，但不经过键盘事件，不会碰全屏。只对网格执行，
+            // 不能取消正在编辑的单元格。
+            if Self.excelFocusIsWorksheet(pid: target.processIdentifier) {
+                if await Self.clearExcelCutCopyMode() {
+                    try? await Task.sleep(for: .milliseconds(80))
+                } else if Self.sendEscapeToExcel(pid: target.processIdentifier) {
+                    // Automation 被拒或 Excel 忙时的兜底：保证复制模式仍被取消。
+                    // 正常授权后不会走到这里。
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                guard target.isActive, !self.shelfController.isVisible else { return }
+            }
+            self.pasteService.place(representations, plainTextOnly: plainTextOnly)
+            if let itemID { try? self.store.touch(itemID: itemID) }
+            self.pasteService.sendPasteKeystroke()
+        }
+        return true
+    }
+
+    /// True when Excel's focused element is the worksheet grid (not a cell editor).
+    private static func excelFocusIsWorksheet(pid: pid_t) -> Bool {
+        let excel = AXUIElementCreateApplication(pid)
+        var focus: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(excel, kAXFocusedUIElementAttribute as CFString, &focus) == .success,
+              let focus, CFGetTypeID(focus) == AXUIElementGetTypeID() else { return false }
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(focus as! AXUIElement, kAXRoleAttribute as CFString, &role) == .success,
+              role as? String == kAXLayoutAreaRole else { return false }
+        return true
+    }
+
+    /// Clears Excel's cut/copy mode via AppleScript. Unlike posting Esc, this does
+    /// not travel through the keyboard path, so it doesn't exit Excel's Full Screen view.
+    private static func clearExcelCutCopyMode() async -> Bool {
+        let source = """
+        tell application id "com.microsoft.Excel"
+            set cut copy mode to false
+        end tell
+        """
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let script = NSAppleScript(source: source) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                var error: NSDictionary?
+                script.executeAndReturnError(&error)
+                if let error {
+                    NSLog("Tietie: failed to clear Excel cut copy mode: \(error)")
+                }
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    /// Legacy fallback used only when the AppleScript route fails (Automation denied
+    /// or Excel busy). This is the old Esc path; it can exit Excel Full Screen.
+    private static func sendEscapeToExcel(pid: pid_t) -> Bool {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let escape: CGKeyCode = 53
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: escape, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: escape, keyDown: false) else { return false }
+        down.flags = []
+        up.flags = []
+        down.postToPid(pid)
+        up.postToPid(pid)
+        return true
+    }
+
+    private func pasteItem(id: Int64, representations: [CapturedRepresentation], plainTextOnly: Bool) {
+        pasteService.place(representations, plainTextOnly: plainTextOnly)
         try? store.touch(itemID: id)
 
         guard AXIsProcessTrusted() else {
             HUD.show("Press ⌘V to paste")
             promptForAccessibility()
+            return
+        }
+        if plainTextOnly {
+            sendPasteAfterModifiersRelease()
             return
         }
         // Give app activation time to settle so the keystroke lands in the frontmost app.
