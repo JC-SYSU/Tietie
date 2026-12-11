@@ -35,8 +35,8 @@ targets:
           - en
           - zh-Hans
         NSAppleEventsUsageDescription: 贴贴需要控制 Microsoft Excel，以便在粘贴前取消 Excel 的复制模式。
-        CFBundleShortVersionString: "0.0.2"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "0.0.3"
+        CFBundleVersion: "3"
         LSUIElement: true
         LSMinimumSystemVersion: "26.0"
         # 上游署名保留 (GPL-3.0 §5(a)、§7(b) 与 NOTICE); 修改声明追加在后。

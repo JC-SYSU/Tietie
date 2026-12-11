@@ -1,6 +1,6 @@
 # Tietie
 
-**Tietie is a free, open-source clipboard manager for macOS.** Press <kbd>⇧⌘V</kbd> and a shelf of cards rises from the bottom of the screen showing everything you have copied, ready to search, pin, edit, and paste back. Everything stays on your Mac: no account, no cloud sync, no telemetry.
+**Tietie is a free, open-source clipboard manager for macOS.** Press <kbd>⌥⌘V</kbd> and a shelf of cards rises from the bottom of the screen showing everything you have copied, ready to search, pin, edit, and paste back. Everything stays on your Mac: no account, no cloud sync, no telemetry.
 
 Tietie is a fork of [Copy](https://github.com/tarikbc/Copy). The code is GPL-3.0; the name, icon and branding have been replaced, and this project is not affiliated with or supported by the original author.
 
@@ -17,7 +17,7 @@ Tietie uses a different bundle identifier and storage directory from upstream Co
 ## Features
 
 **The shelf**
-- Summon with <kbd>⇧⌘V</kbd> from any app; every copy becomes a card, instantly searchable
+- Summon with <kbd>⌥⌘V</kbd> from any app; every copy becomes a card, instantly searchable
 - Unlimited history with full-text search and scope chips (All / Text / Images / Links / Files)
 - On-device OCR makes text inside images searchable, with the match highlighted in results
 - Space bar previews a card before you commit, Quick Look for files
@@ -64,13 +64,14 @@ This build is ad-hoc signed and not notarized by Apple, so Gatekeeper warns on f
 xattr -dr com.apple.quarantine /Applications/Tietie.app
 ```
 
-On first launch, Tietie asks for Accessibility access (to paste for you) and, on macOS 26, pasteboard access. Summon it any time with <kbd>⇧⌘V</kbd>.
+On first launch, Tietie asks for Accessibility access (to paste for you) and, on macOS 26, pasteboard access. When you paste into Microsoft Excel, macOS may also ask for Automation access so Tietie can clear Excel's copy mode without leaving Full Screen. Summon it any time with <kbd>⌥⌘V</kbd>.
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| <kbd>⇧⌘V</kbd> | Open the shelf |
+| <kbd>⌥⌘V</kbd> | Open the shelf |
+| <kbd>⇧⌘V</kbd> | Paste the latest item as plain text |
 | <kbd>←</kbd> / <kbd>→</kbd> | Move selection |
 | <kbd>⌘C</kbd> | Copy the selection to the clipboard |
 | <kbd>⌘V</kbd> | Paste the selection |

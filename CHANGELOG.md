@@ -7,6 +7,16 @@ once the first release is cut.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.3] - 2026-12-11
+
+Pasting into Excel keeps Full Screen, and ⇧⌘V is easier to hit reliably.
+
+### Fixed
+
+- Return-key pastes into Excel clear Excel's copy mode through AppleScript instead of posting Esc, so they no longer exit Excel's Full Screen view. The app now asks for Automation access to control Excel.
+- ⇧⌘V captures a just-copied item before reading history, and the status-menu "Open 贴贴" item no longer shadows the shortcut.
+- Added the missing "This item has no text" Chinese localization.
+
 ## [0.0.2] - 2026-11-15
 
 The settings window is rebuilt in Meetsee's style, and the app's custom controls now
